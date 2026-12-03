@@ -4,7 +4,7 @@ import { inquirer, loadingFunction, logger } from '@initx-plugin/utils'
 
 import { clearConfigValue, CONFIG_DEFAULTS, getConfigToken, isConfigKey, loadConfig, normalizeConfigValue, saveConfig, setConfigValue } from '../config'
 import { getDataValue, listDataKeys, removeDataValue, renameDataValue, setDataValue } from '../data'
-import { pushRecent, removeRecent, renameRecent } from '../recent'
+import { removeRecent, renameRecent } from '../recent'
 import { CP_RESERVED_CONFIG_KEYS, CpConfigCommand } from '../types'
 
 interface ConfigOptions {
@@ -78,7 +78,6 @@ async function configSet(args: string[]): Promise<void> {
   try {
     await loadingFunction(`Saving "${key}" to GitHub`, () => setDataValue(key, value))
     logger.success(`Data "${key}" saved`)
-    pushRecent(key)
   }
   catch (err) {
     logger.error(`Failed to save data: ${(err as Error).message}`)

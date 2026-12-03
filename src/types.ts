@@ -4,6 +4,12 @@ export enum CpType {
   CWD = 'cwd'
 }
 
+const PRESET_KEYS = new Set<string>(Object.values(CpType))
+
+export function isPresetKey(key: string): key is CpType {
+  return PRESET_KEYS.has(key)
+}
+
 export enum CpConfigCommand {
   SET = 'set',
   GET = 'get',

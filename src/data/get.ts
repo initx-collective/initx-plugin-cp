@@ -1,4 +1,4 @@
-import { readCache, removeCache, writeCache } from '../cache'
+import { readCache, removeCache, updateCachedKeys, writeCache } from '../cache'
 import { createDataContext } from './client'
 import { dataPath } from './path'
 import { validateKey } from './validate'
@@ -17,10 +17,12 @@ export async function getDataValue(key: string, options?: { bypassCache?: boolea
   const file = await client.getFile(path)
   if (!file) {
     removeCache(config, key)
+    updateCachedKeys(config, { remove: key })
     return null
   }
 
   const content = client.decodeFile(file).toString('utf8')
   writeCache(config, key, content)
+  updateCachedKeys(config, { add: key })
   return content
 }

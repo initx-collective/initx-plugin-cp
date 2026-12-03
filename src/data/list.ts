@@ -1,4 +1,5 @@
-import { writeCachedKeys } from '../cache'
+import { readCachedKeys, writeCachedKeys } from '../cache'
+import { ensureConfig, getConfigToken, loadConfig } from '../config'
 import { createDataContext } from './client'
 
 export async function listDataKeys(): Promise<string[]> {
@@ -7,4 +8,12 @@ export async function listDataKeys(): Promise<string[]> {
   const keys = entries.filter(entry => entry.type === 'file').map(entry => entry.name)
   writeCachedKeys(config, keys)
   return keys
+}
+
+export function getCachedDataKeys(): string[] | null {
+  const config = loadConfig()
+  if (!config.repo || !getConfigToken(config)) {
+    return null
+  }
+  return readCachedKeys(ensureConfig(config)) ?? []
 }

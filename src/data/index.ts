@@ -1,5 +1,5 @@
 export { getDataValue } from './get'
-export { listDataKeys } from './list'
+export { getCachedDataKeys, listDataKeys } from './list'
 export { removeDataValue } from './remove'
 export { renameDataValue } from './rename'
 export { setDataValue } from './set'

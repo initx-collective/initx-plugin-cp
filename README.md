@@ -22,7 +22,7 @@ npx initx cp ssh    # SSH public key (picks from .ssh/ or interactively)
 npx initx cp gpg    # GPG public key
 ```
 
-Running `npx initx cp` with no key opens an interactive picker over presets and any configured data keys (most-recently-used first), so you can fuzzy-search and copy without typing the key name.
+Running `ix cp` with no key opens a picker immediately with presets and any locally known data keys. Recent successful copies appear first. Choose **Refresh GitHub data keys** on first use or after changes from another device. `ix cp --refresh` loads the current list before opening the picker, and `ix cp-config list` also refreshes the local list. A data key named `cwd`, `ssh` or `gpg` appears alongside the corresponding preset. `ix cp cwd`, `ix cp ssh` and `ix cp gpg` still select the presets directly.
 
 ### GitHub-backed data store
 

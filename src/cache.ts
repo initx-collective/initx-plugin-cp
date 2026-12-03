@@ -58,10 +58,7 @@ export function writeCachedKeys(scope: CacheScope, keys: string[]): void {
 }
 
 export function updateCachedKeys(scope: CacheScope, change: { add?: string, remove?: string }): void {
-  const keys = readCachedKeys(scope)
-  if (keys === null) {
-    return
-  }
+  const keys = readCachedKeys(scope) ?? []
   const updated = new Set(keys)
   if (change.remove !== undefined) {
     updated.delete(change.remove)

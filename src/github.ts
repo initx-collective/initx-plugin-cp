@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { URL } from 'node:url'
 
 export interface GitHubFile {
   name: string
@@ -30,6 +31,7 @@ export class GitHubApiError extends Error {
 }
 
 const USER_AGENT = 'initx-plugin-cp'
+const REQUEST_TIMEOUT_MS = 10_000
 
 function encodePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
@@ -42,9 +44,9 @@ export class GitHubClient {
     private branch: string = 'main'
   ) {}
 
-  private apiUrl(path: string): string {
+  private apiUrl(path: string): URL {
     const [owner, repoName] = this.repo.split('/', 2)
-    return `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/contents/${encodePath(path)}?ref=${encodeURIComponent(this.branch)}`
+    return new URL(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/contents/${encodePath(path)}`)
   }
 
   private headers(): Record<string, string> {
@@ -56,32 +58,60 @@ export class GitHubClient {
     }
   }
 
-  async getFile(path: string): Promise<GitHubFile | null> {
-    const res = await fetch(this.apiUrl(path), { headers: this.headers() })
-    if (res.status === 404)
-      return null
-    if (!res.ok) {
-      throw new GitHubApiError(res.status, res.statusText, await res.text())
+  private async request<T>(path: string, method: 'GET' | 'PUT' | 'DELETE', body?: object): Promise<T | null> {
+    const url = this.apiUrl(path)
+    const headers = this.headers()
+    if (method === 'GET') {
+      url.searchParams.set('ref', this.branch)
     }
-    const data = await res.json() as GitHubFile
+    if (body) {
+      headers['Content-Type'] = 'application/json'
+    }
+
+    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    try {
+      const response = await fetch(url, { method, headers, body: body && JSON.stringify(body), signal })
+      if (method === 'GET' && response.status === 404) {
+        await response.body?.cancel().catch(() => {})
+        return null
+      }
+      if (!response.ok) {
+        throw new GitHubApiError(response.status, response.statusText, await response.text())
+      }
+      if (method !== 'GET') {
+        await response.body?.cancel().catch(() => {})
+        return null
+      }
+      return await response.json() as T
+    }
+    catch (error) {
+      if (signal.aborted) {
+        throw new Error(`GitHub request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds (${method}).`, { cause: error })
+      }
+      throw error
+    }
+  }
+
+  async getFile(path: string): Promise<GitHubFile | null> {
+    const data = await this.request<GitHubFile>(path, 'GET')
+    if (data === null) {
+      return null
+    }
     if (data.type !== 'file') {
-      throw new GitHubApiError(res.status, res.statusText, `Path "${path}" is not a file.`)
+      throw new Error(`Path "${path}" is not a file.`)
     }
     return data
   }
 
   async listDir(path: string): Promise<GitHubDirEntry[]> {
-    const res = await fetch(this.apiUrl(path), { headers: this.headers() })
-    if (res.status === 404)
+    const data = await this.request<GitHubDirEntry[]>(path, 'GET')
+    if (data === null) {
       return []
-    if (!res.ok) {
-      throw new GitHubApiError(res.status, res.statusText, await res.text())
     }
-    const data = await res.json()
     if (!Array.isArray(data)) {
-      throw new GitHubApiError(res.status, res.statusText, `Path "${path}" is not a directory.`)
+      throw new TypeError(`Path "${path}" is not a directory.`)
     }
-    return data as GitHubDirEntry[]
+    return data
   }
 
   async putFile(
@@ -96,14 +126,7 @@ export class GitHubClient {
       branch: this.branch,
       ...(sha ? { sha } : {})
     }
-    const res = await fetch(this.apiUrl(path), {
-      method: 'PUT',
-      headers: { ...this.headers(), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    })
-    if (!res.ok) {
-      throw new GitHubApiError(res.status, res.statusText, await res.text())
-    }
+    await this.request(path, 'PUT', body)
   }
 
   async deleteFile(path: string, sha: string, message?: string): Promise<void> {
@@ -112,14 +135,7 @@ export class GitHubClient {
       sha,
       branch: this.branch
     }
-    const res = await fetch(this.apiUrl(path), {
-      method: 'DELETE',
-      headers: { ...this.headers(), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    })
-    if (!res.ok) {
-      throw new GitHubApiError(res.status, res.statusText, await res.text())
-    }
+    await this.request(path, 'DELETE', body)
   }
 
   decodeFile(file: GitHubFile): Buffer {

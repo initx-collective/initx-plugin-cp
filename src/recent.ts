@@ -1,75 +1,60 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { logger } from '@initx-plugin/utils'
 
-const RECENT_DIR = resolve(homedir(), '.initx', 'cp')
-const RECENT_FILE = resolve(RECENT_DIR, 'recent.json')
+import { CP_DIRECTORY, writePrivateFile } from './storage'
+import { isPresetKey } from './types'
 
-interface RecentStore {
-  order: string[]
-}
+const RECENT_FILE = join(CP_DIRECTORY, 'recent.json')
 
-function readStore(): RecentStore {
-  if (!existsSync(RECENT_FILE))
-    return { order: [] }
-  try {
-    const parsed = JSON.parse(readFileSync(RECENT_FILE, 'utf8')) as Partial<RecentStore>
-    if (Array.isArray(parsed.order)) {
-      return { order: parsed.order.filter((k): k is string => typeof k === 'string') }
-    }
-    return { order: [] }
-  }
-  catch {
-    return { order: [] }
-  }
-}
-
-function writeStore(store: RecentStore): void {
-  if (!existsSync(RECENT_DIR)) {
-    mkdirSync(RECENT_DIR, { recursive: true })
-  }
-  writeFileSync(RECENT_FILE, `${JSON.stringify(store, null, 2)}\n`, 'utf8')
+export function recentId(kind: 'preset' | 'data', key: string): string {
+  return `${kind}:${key}`
 }
 
 export function loadRecent(): string[] {
-  return readStore().order
-}
-
-/**
- * Push `key` to the front of the recent order.
- * If already present, removes the old entry first so it ends up at index 0.
- */
-export function pushRecent(key: string): void {
-  const store = readStore()
-  const idx = store.order.indexOf(key)
-  if (idx !== -1) {
-    store.order.splice(idx, 1)
+  try {
+    const store = JSON.parse(readFileSync(RECENT_FILE, 'utf8')) as { order?: unknown, version?: number }
+    if (!Array.isArray(store?.order)) {
+      return []
+    }
+    const keys = store.order.filter((key): key is string => typeof key === 'string')
+    return store.version === 2 ? keys : keys.map(key => recentId(isPresetKey(key) ? 'preset' : 'data', key))
   }
-  store.order.unshift(key)
-  writeStore(store)
+  catch {
+    return []
+  }
 }
 
-/**
- * Remove `key` from the recent order if present.
- */
+function saveRecent(order: string[]): void {
+  try {
+    writePrivateFile(RECENT_FILE, `${JSON.stringify({ version: 2, order }, null, 2)}\n`)
+  }
+  catch {
+    logger.warn('Could not save the cp history.')
+  }
+}
+
+export function pushRecent(id: string): void {
+  const order = loadRecent()
+  if (order[0] !== id) {
+    saveRecent([id, ...order.filter(entry => entry !== id)])
+  }
+}
+
 export function removeRecent(key: string): void {
-  const store = readStore()
-  const idx = store.order.indexOf(key)
-  if (idx === -1)
-    return
-  store.order.splice(idx, 1)
-  writeStore(store)
+  const id = recentId('data', key)
+  const order = loadRecent()
+  if (order.includes(id)) {
+    saveRecent(order.filter(entry => entry !== id))
+  }
 }
 
-/**
- * Replace `oldKey` with `newKey` in the recent order, preserving the position.
- * No-op when `oldKey` is not present.
- */
 export function renameRecent(oldKey: string, newKey: string): void {
-  const store = readStore()
-  const idx = store.order.indexOf(oldKey)
-  if (idx === -1)
-    return
-  store.order[idx] = newKey
-  writeStore(store)
+  const oldId = recentId('data', oldKey)
+  const order = loadRecent()
+  const index = order.indexOf(oldId)
+  if (index !== -1) {
+    order[index] = recentId('data', newKey)
+    saveRecent([...new Set(order)])
+  }
 }

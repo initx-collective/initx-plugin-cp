@@ -27,7 +27,7 @@ export default class CpPlugin extends InitxPlugin {
       return
     }
     if (realArgs.length === 0) {
-      await runList()
+      await runList(refresh)
       return
     }
     await handleCopy(realArgs, refresh)
