@@ -28,6 +28,8 @@
     "stub": "unbuild --stub",
     "build": "unbuild",
     "lint": "eslint --cache",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "release": "bumpp",
     "prepare": "simple-git-hooks"
   },
