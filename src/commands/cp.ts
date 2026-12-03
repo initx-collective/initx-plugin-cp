@@ -3,8 +3,8 @@ import os from 'node:os'
 import { resolve as pathResolve } from 'node:path'
 import process, { cwd } from 'node:process'
 import { c, gpgList, inquirer, loadingFunction, logger } from '@initx-plugin/utils'
-import { writeText } from 'tinyclip'
 
+import { copyToClipboard } from '../clipboard'
 import { getDataValue, listDataKeys } from '../data'
 import { loadRecent, pushRecent } from '../recent'
 import { CpType } from '../types'
@@ -111,17 +111,13 @@ async function runDataCopy(key: string): Promise<void> {
       logger.error(`Data key "${key}" not found. Use \`ix cp-config set ${key} <value>\` to create it.`)
       return
     }
-    await copy(value)
+    await copyToClipboard(value)
     logger.success(`Data key "${key}" copied to clipboard`)
     pushRecent(key)
   }
   catch (err) {
     logger.error(`Failed to fetch "${key}": ${(err as Error).message}`)
   }
-}
-
-async function copy(content: string): Promise<void> {
-  await writeText(content)
 }
 
 async function copySsh(): Promise<void> {
@@ -152,7 +148,7 @@ async function copySsh(): Promise<void> {
   const publicKeyPath = pathResolve(sshDir, publicKeyName)
   const publicKey = readFileSync(publicKeyPath, 'utf8')
 
-  await copy(publicKey)
+  await copyToClipboard(publicKey)
   logger.success('Key copied to clipboard')
 }
 
@@ -174,11 +170,11 @@ async function copyGpg(): Promise<void> {
 
   const result = await c('gpg', ['--armor', '--export', key])
 
-  await copy(result.content)
+  await copyToClipboard(result.content)
   logger.success('GPG public key copied to clipboard')
 }
 
 async function copyCwd(): Promise<void> {
-  await copy(cwd())
+  await copyToClipboard(cwd())
   logger.success('Current working directory copied to clipboard')
 }
