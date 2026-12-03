@@ -42,9 +42,11 @@ npx initx cp-config set branch main          # default: main
 npx initx cp-config set path  data           # path inside the repo
 ```
 
-`cp-config setup` prompts for each value in turn. Press Enter to keep the current value, type to overwrite. The token prompt is always masked.
+`cp-config setup` saves the configuration after all prompts finish. Press Enter to keep the current value or type to overwrite it. The token prompt is masked.
 
-Token is saved in plaintext at `~/.initx/cp/config.json`. Prefer a fine-grained PAT scoped to only the target repository.
+Set `INITX_CP_TOKEN` in your environment to supply a fine-grained GitHub PAT for the target repository without saving it. This takes precedence over a token saved in `~/.initx/cp/config.json`. Saved tokens and cached snippets are local plaintext files. On POSIX, new files are owner-only and writes restrict the plugin's directory to the owner. On Windows, the files inherit permissions from the user profile.
+
+`ix cp-config get token` masks the active token. Scripts that intentionally read the token can use `ix cp-config get token --reveal`.
 
 #### 2. Add / fetch / remove data keys
 

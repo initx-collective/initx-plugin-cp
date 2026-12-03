@@ -40,15 +40,7 @@ export class GitHubClient {
     private repo: string,
     private token: string,
     private branch: string = 'main'
-  ) {
-    this.validateRepo(repo)
-  }
-
-  private validateRepo(repo: string): void {
-    if (!repo.includes('/')) {
-      throw new Error(`Invalid repo format: "${repo}". Expected "owner/repo".`)
-    }
-  }
+  ) {}
 
   private apiUrl(path: string): string {
     const [owner, repoName] = this.repo.split('/', 2)

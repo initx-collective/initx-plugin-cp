@@ -23,7 +23,7 @@ export default class CpPlugin extends InitxPlugin {
     const refresh = ctx.cliOptions?.refresh === true
 
     if (ctx.key === 'cp-config') {
-      await handleConfigCommand(realArgs, refresh)
+      await handleConfigCommand(realArgs, { refresh, reveal: ctx.cliOptions?.reveal === true })
       return
     }
     if (realArgs.length === 0) {

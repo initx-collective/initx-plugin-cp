@@ -1,46 +1,55 @@
+import type { CpConfig } from '../config'
 import process from 'node:process'
 import { inquirer, loadingFunction, logger } from '@initx-plugin/utils'
 
-import { clearConfigValue, getConfigValue, loadConfig, setConfigValue } from '../config'
+import { clearConfigValue, CONFIG_DEFAULTS, getConfigToken, isConfigKey, loadConfig, normalizeConfigValue, saveConfig, setConfigValue } from '../config'
 import { getDataValue, listDataKeys, removeDataValue, renameDataValue, setDataValue } from '../data'
 import { pushRecent, removeRecent, renameRecent } from '../recent'
 import { CP_RESERVED_CONFIG_KEYS, CpConfigCommand } from '../types'
 
-const RESERVED_CONFIG_KEYS = new Set<string>(CP_RESERVED_CONFIG_KEYS)
+interface ConfigOptions {
+  refresh?: boolean
+  reveal?: boolean
+}
 
-export async function handleConfigCommand(args: string[], refresh = false): Promise<void> {
+export async function handleConfigCommand(args: string[], options: ConfigOptions = {}): Promise<void> {
   const [command, ...rest] = args
   if (!command || CpConfigCommand.HELP === command || command === '--help' || command === '-h') {
     printConfigHelp()
     return
   }
 
-  switch (command) {
-    case CpConfigCommand.SET:
-      await configSet(rest)
-      break
-    case CpConfigCommand.GET:
-      await configGet(rest[0], refresh)
-      break
-    case CpConfigCommand.LIST:
-    case CpConfigCommand.LS:
-      await configList()
-      break
-    case CpConfigCommand.RM:
-      await configRm(rest[0])
-      break
-    case CpConfigCommand.RENAME:
-      await configRename(rest)
-      break
-    case CpConfigCommand.STATUS:
-      configStatus()
-      break
-    case CpConfigCommand.SETUP:
-      await configSetup()
-      break
-    default:
-      logger.error(`Unknown command: ${command}`)
-      printConfigHelp()
+  try {
+    switch (command) {
+      case CpConfigCommand.SET:
+        await configSet(rest)
+        break
+      case CpConfigCommand.GET:
+        await configGet(rest[0], options)
+        break
+      case CpConfigCommand.LIST:
+      case CpConfigCommand.LS:
+        await configList()
+        break
+      case CpConfigCommand.RM:
+        await configRm(rest[0])
+        break
+      case CpConfigCommand.RENAME:
+        await configRename(rest)
+        break
+      case CpConfigCommand.STATUS:
+        configStatus(loadConfig())
+        break
+      case CpConfigCommand.SETUP:
+        await configSetup()
+        break
+      default:
+        logger.error(`Unknown command: ${command}`)
+        printConfigHelp()
+    }
+  }
+  catch (error) {
+    logger.error(`cp-config ${command}: ${(error as Error).message}`)
   }
 }
 
@@ -51,16 +60,11 @@ async function configSet(args: string[]): Promise<void> {
     return
   }
 
-  if (RESERVED_CONFIG_KEYS.has(key)) {
-    const value = rest.join(' ').trim()
-    if (!value && key !== 'token' && key !== 'branch' && key !== 'path') {
-      logger.error(`Usage: cp-config set ${key} <value>`)
-      return
-    }
+  if (isConfigKey(key)) {
+    setConfigValue(key, rest.join(' '))
     if (key === 'token') {
-      logger.warn('Token is saved in plaintext at ~/.initx/cp/config.json. Prefer a fine-grained GitHub PAT with minimal scopes.')
+      logger.warn('Use INITX_CP_TOKEN to supply a GitHub PAT without saving it to disk.')
     }
-    setConfigValue(key as 'repo' | 'token' | 'branch' | 'path', value || (key === 'branch' ? 'main' : key === 'path' ? 'data' : ''))
     logger.success(`Config "${key}" saved`)
     return
   }
@@ -81,20 +85,21 @@ async function configSet(args: string[]): Promise<void> {
   }
 }
 
-async function configGet(key: string | undefined, refresh: boolean): Promise<void> {
+async function configGet(key: string | undefined, { refresh, reveal }: ConfigOptions): Promise<void> {
   if (!key) {
     logger.error('Usage: cp-config get <key>')
     return
   }
 
-  if (RESERVED_CONFIG_KEYS.has(key)) {
-    const value = getConfigValue(key as 'repo' | 'token' | 'branch' | 'path')
+  if (isConfigKey(key)) {
+    const config = loadConfig()
+    const value = key === 'token' ? getConfigToken(config) : config[key]
     if (!value) {
       logger.warn(`Config "${key}" is not set`)
       return
     }
     // eslint-disable-next-line no-console
-    console.log(value)
+    console.log(key === 'token' && !reveal ? '***' : value)
     return
   }
 
@@ -133,8 +138,8 @@ async function configRm(key?: string): Promise<void> {
     return
   }
 
-  if (RESERVED_CONFIG_KEYS.has(key)) {
-    clearConfigValue(key as 'repo' | 'token' | 'branch' | 'path')
+  if (isConfigKey(key)) {
+    clearConfigValue(key)
     logger.success(`Config "${key}" removed`)
     return
   }
@@ -156,8 +161,8 @@ async function configRename(args: string[]): Promise<void> {
     return
   }
 
-  if (RESERVED_CONFIG_KEYS.has(oldKey) || RESERVED_CONFIG_KEYS.has(newKey)) {
-    logger.error(`Cannot rename reserved config keys (${Array.from(RESERVED_CONFIG_KEYS).join(', ')}).`)
+  if (isConfigKey(oldKey) || isConfigKey(newKey)) {
+    logger.error(`Cannot rename reserved config keys (${CP_RESERVED_CONFIG_KEYS.join(', ')}).`)
     return
   }
 
@@ -171,12 +176,8 @@ async function configRename(args: string[]): Promise<void> {
   }
 }
 
-function configStatus(): void {
-  const config = loadConfig()
-  const redacted: Record<string, unknown> = { ...config }
-  if (typeof redacted.token === 'string' && redacted.token) {
-    redacted.token = '***'
-  }
+function configStatus({ repo, token, branch, path }: CpConfig): void {
+  const redacted = { repo, token: getConfigToken({ token }) ? '***' : undefined, branch, path }
   // eslint-disable-next-line no-console
   console.log(JSON.stringify(redacted, null, 2))
 }
@@ -191,51 +192,42 @@ async function configSetup(): Promise<void> {
   logger.info('cp-config setup — press Enter to keep the current value, type to overwrite.')
 
   try {
-    const repoMsg = current.repo
-      ? `GitHub repo (current: ${current.repo})`
-      : 'GitHub repo (owner/repo)'
-    const repo = await inquirer.input(repoMsg, {
-      default: current.repo ?? undefined,
-      required: true,
-      pattern: /^[^/\s]+\/[^/\s]+$/,
-      patternError: 'Repo must be in the form "owner/repo".'
-    })
-    setConfigValue('repo', repo)
-    logger.success(`Config "repo" saved`)
+    const repo = await promptConfigValue('repo', 'GitHub repo (owner/repo)', current.repo)
+    const token = normalizeConfigValue('token', await inquirer.password('GitHub PAT (Enter to keep the current value)', { mask: '*' }))
+    const branch = await promptConfigValue('branch', 'Branch', current.branch || CONFIG_DEFAULTS.branch)
+    const path = await promptConfigValue('path', 'Path inside repo', current.path || CONFIG_DEFAULTS.path)
 
-    const tokenMsg = current.token
-      ? 'GitHub PAT (Enter to keep current value, or paste a new token)'
-      : 'GitHub PAT'
-    const token = await inquirer.password(tokenMsg, { mask: '*' })
-    if (token && token !== current.token) {
-      logger.warn('Token is saved in plaintext at ~/.initx/cp/config.json. Prefer a fine-grained GitHub PAT with minimal scopes.')
-      setConfigValue('token', token)
-      logger.success(`Config "token" saved`)
+    const config = { ...current, repo, branch, path, ...(token ? { token } : {}) }
+    saveConfig(config)
+    logger.success('cp configuration saved')
+    if (!getConfigToken(config)) {
+      logger.warn('Set INITX_CP_TOKEN or save a GitHub PAT to use remote data keys.')
     }
-    else if (!token && current.token) {
-      logger.info('Token unchanged.')
-    }
-    else if (!token && !current.token) {
-      logger.warn('Token not set. You can set it later via `cp-config set token <value>`.')
-    }
-
-    const branchMsg = current.branch ? `Branch (current: ${current.branch})` : 'Branch'
-    const branch = await inquirer.input(branchMsg, { default: current.branch || 'main' })
-    setConfigValue('branch', branch || 'main')
-    logger.success(`Config "branch" saved`)
-
-    const pathMsg = current.path ? `Path inside repo (current: ${current.path})` : 'Path inside repo'
-    const dataPath = await inquirer.input(pathMsg, { default: current.path || 'data' })
-    setConfigValue('path', dataPath || 'data')
-    logger.success(`Config "path" saved`)
-
-    // eslint-disable-next-line no-console
-    console.log('\nCurrent config:')
-    configStatus()
+    configStatus(config)
   }
-  catch (err) {
-    logger.warn(`Setup cancelled. ${(err as Error).message || ''} Existing config left untouched.`)
+  catch (error) {
+    if (error instanceof Error && ['ExitPromptError', 'AbortPromptError'].includes(error.name)) {
+      logger.warn('Setup cancelled.')
+      return
+    }
+    throw error
   }
+}
+
+async function promptConfigValue(key: 'repo' | 'branch' | 'path', message: string, defaultValue?: string): Promise<string> {
+  const value = await inquirer.input(message, {
+    default: defaultValue,
+    validate: (input) => {
+      try {
+        normalizeConfigValue(key, input || defaultValue || '')
+        return true
+      }
+      catch (error) {
+        return (error as Error).message
+      }
+    }
+  })
+  return normalizeConfigValue(key, value || defaultValue || '')
 }
 
 function printConfigHelp(): void {
@@ -246,6 +238,7 @@ function printConfigHelp(): void {
     '  setup                 Interactive setup for repo / token / branch / path',
     '  set <key> <value>   Set a config value (repo, token, branch, path) or a data key',
     '  get <key> [--refresh] Get a config or data value (refresh reads GitHub)',
+    '  get token --reveal   Print the active GitHub PAT',
     '  list, ls              List data keys',
     '  rm <key>              Remove a config or data key',
     '  rename <old> <new>    Rename a data key (file) without changing its value',
