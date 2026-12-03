@@ -56,7 +56,7 @@ npx initx cp-config list
 npx initx cp-config rm my-token
 ```
 
-Each key becomes a file at `<path>/<key>` inside the repo, with the value as the file content. Keys cannot contain `/` and may not be `.` or `..`. On `ix cp <key>`, the cached value is used when available; otherwise the file is fetched from GitHub and cached.
+Each key becomes a file at `<path>/<key>` inside the repo, with the value as the file content. Keys cannot contain `/` and may not be `.` or `..`. Copies use the cache for the configured repository, branch and path. Use `ix cp <key> --refresh` or `ix cp-config get <key> --refresh` to fetch a value changed elsewhere. Older cache files lack repository information, so the first lookup after upgrading fetches the value from GitHub again.
 
 #### 3. Inspect config
 

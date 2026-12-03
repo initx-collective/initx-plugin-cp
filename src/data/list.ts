@@ -1,12 +1,10 @@
-import { ensureConfig } from '../config'
-import { createGitHubClient } from './client'
+import { writeCachedKeys } from '../cache'
+import { createDataContext } from './client'
 
 export async function listDataKeys(): Promise<string[]> {
-  const client = createGitHubClient()
-  const cfg = ensureConfig()
-
-  const entries = await client.listDir(cfg.path)
-  return entries
-    .filter(e => e.type === 'file')
-    .map(e => e.name)
+  const { config, client } = createDataContext()
+  const entries = await client.listDir(config.path)
+  const keys = entries.filter(entry => entry.type === 'file').map(entry => entry.name)
+  writeCachedKeys(config, keys)
+  return keys
 }

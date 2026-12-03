@@ -20,15 +20,16 @@ export default class CpPlugin extends InitxPlugin {
     // The initx matcher forwards a bare `undefined` when the rule is invoked with no
     // positional args (e.g. `ix cp`). Drop those before deciding what to run.
     const realArgs = args.filter((arg): arg is string => typeof arg === 'string')
+    const refresh = ctx.cliOptions?.refresh === true
 
     if (ctx.key === 'cp-config') {
-      await handleConfigCommand(realArgs)
+      await handleConfigCommand(realArgs, refresh)
       return
     }
     if (realArgs.length === 0) {
       await runList()
       return
     }
-    await handleCopy(realArgs)
+    await handleCopy(realArgs, refresh)
   }
 }

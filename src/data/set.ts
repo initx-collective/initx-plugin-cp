@@ -1,16 +1,17 @@
-import { removeCache } from '../cache'
-import { ensureConfig } from '../config'
-import { createGitHubClient } from './client'
+import { Buffer } from 'node:buffer'
+import { removeCache, updateCachedKeys } from '../cache'
+import { createDataContext } from './client'
 import { dataPath } from './path'
 import { validateKey } from './validate'
 
 export async function setDataValue(key: string, value: string): Promise<void> {
   validateKey(key)
-  const client = createGitHubClient()
-  const cfg = ensureConfig()
-  const path = dataPath(key, cfg.path)
+  const { config, client } = createDataContext()
+  const path = dataPath(key, config.path)
 
   const current = await client.getFile(path)
-  await client.putFile(path, value, `cp: set ${key}`, current?.sha)
-  removeCache(key)
+  removeCache(config, key)
+  await client.putFile(path, Buffer.from(value, 'utf8'), `cp: set ${key}`, current?.sha)
+  removeCache(config, key)
+  updateCachedKeys(config, { add: key })
 }

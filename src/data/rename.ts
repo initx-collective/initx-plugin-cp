@@ -1,6 +1,5 @@
-import { renameCache } from '../cache'
-import { ensureConfig } from '../config'
-import { createGitHubClient } from './client'
+import { removeCache, updateCachedKeys } from '../cache'
+import { createDataContext } from './client'
 import { dataPath } from './path'
 import { validateKey } from './validate'
 
@@ -18,13 +17,13 @@ export async function renameDataValue(oldKey: string, newKey: string): Promise<v
     throw new Error(`Old and new keys are the same ("${oldKey}"). Nothing to rename.`)
   }
 
-  const client = createGitHubClient()
-  const cfg = ensureConfig()
-  const oldPath = dataPath(oldKey, cfg.path)
-  const newPath = dataPath(newKey, cfg.path)
+  const { config, client } = createDataContext()
+  const oldPath = dataPath(oldKey, config.path)
+  const newPath = dataPath(newKey, config.path)
 
   const current = await client.getFile(oldPath)
   if (!current) {
+    removeCache(config, oldKey)
     throw new Error(`Data key "${oldKey}" not found.`)
   }
 
@@ -33,22 +32,25 @@ export async function renameDataValue(oldKey: string, newKey: string): Promise<v
     throw new Error(`Data key "${newKey}" already exists. Remove it first if you want to overwrite.`)
   }
 
-  // Preserve the original content while moving to the new path.
-  await client.putFile(newPath, current.content, `cp: rename ${oldKey} -> ${newKey}`)
+  const message = `cp: rename ${oldKey} -> ${newKey}`
+  removeCache(config, oldKey)
+  removeCache(config, newKey)
+  await client.putFile(newPath, client.decodeFile(current), message)
+  removeCache(config, newKey)
 
   try {
-    // Re-fetch the old file in case it was modified between the read and the put.
-    const refreshed = await client.getFile(oldPath)
-    const oldSha = refreshed?.sha ?? current.sha
-    await client.deleteFile(oldPath, oldSha, `cp: rename ${oldKey} -> ${newKey}`)
+    await client.deleteFile(oldPath, current.sha, message)
   }
   catch (err) {
+    removeCache(config, oldKey)
+    updateCachedKeys(config, { add: newKey })
     throw new Error(
-      `Renamed "${oldKey}" to "${newKey}", but failed to delete the old file: ${(err as Error).message}. `
-      + `Both files now exist in the repo — run \`ix cp-config rm ${oldKey}\` to clean up.`
+      `Created "${newKey}", but could not confirm removal of "${oldKey}": ${(err as Error).message}. `
+      + 'Check both keys before retrying.',
+      { cause: err }
     )
   }
 
-  // Move the cached entry (if any) so subsequent `cp <newKey>` calls hit the cache.
-  renameCache(oldKey, newKey)
+  removeCache(config, oldKey)
+  updateCachedKeys(config, { add: newKey, remove: oldKey })
 }

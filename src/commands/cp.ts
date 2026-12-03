@@ -19,7 +19,7 @@ const PRESET_HANDLERS: Record<CpType, PresetHandler> = {
   [CpType.CWD]: copyCwd
 }
 
-export async function handleCopy(args: string[]): Promise<void> {
+export async function handleCopy(args: string[], refresh = false): Promise<void> {
   const [key] = args
   if (!key) {
     logger.error(`Please enter the copy type. Available presets: ${Object.values(CpType).join(', ')}`)
@@ -31,7 +31,7 @@ export async function handleCopy(args: string[]): Promise<void> {
     return
   }
 
-  await runDataCopy(key)
+  await runDataCopy(key, refresh)
 }
 
 export async function runList(): Promise<void> {
@@ -104,9 +104,9 @@ async function runPreset(cpType: CpType): Promise<void> {
   pushRecent(cpType)
 }
 
-async function runDataCopy(key: string): Promise<void> {
+async function runDataCopy(key: string, refresh: boolean): Promise<void> {
   try {
-    const value = await loadingFunction(`Fetching "${key}"`, () => getDataValue(key))
+    const value = await loadingFunction(`Getting "${key}"`, () => getDataValue(key, { bypassCache: refresh }))
     if (value === null) {
       logger.error(`Data key "${key}" not found. Use \`ix cp-config set ${key} <value>\` to create it.`)
       return

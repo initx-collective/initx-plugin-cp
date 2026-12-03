@@ -8,7 +8,7 @@ import { CP_RESERVED_CONFIG_KEYS, CpConfigCommand } from '../types'
 
 const RESERVED_CONFIG_KEYS = new Set<string>(CP_RESERVED_CONFIG_KEYS)
 
-export async function handleConfigCommand(args: string[]): Promise<void> {
+export async function handleConfigCommand(args: string[], refresh = false): Promise<void> {
   const [command, ...rest] = args
   if (!command || CpConfigCommand.HELP === command || command === '--help' || command === '-h') {
     printConfigHelp()
@@ -20,7 +20,7 @@ export async function handleConfigCommand(args: string[]): Promise<void> {
       await configSet(rest)
       break
     case CpConfigCommand.GET:
-      await configGet(rest[0])
+      await configGet(rest[0], refresh)
       break
     case CpConfigCommand.LIST:
     case CpConfigCommand.LS:
@@ -81,7 +81,7 @@ async function configSet(args: string[]): Promise<void> {
   }
 }
 
-async function configGet(key?: string): Promise<void> {
+async function configGet(key: string | undefined, refresh: boolean): Promise<void> {
   if (!key) {
     logger.error('Usage: cp-config get <key>')
     return
@@ -99,7 +99,7 @@ async function configGet(key?: string): Promise<void> {
   }
 
   try {
-    const value = await loadingFunction(`Fetching "${key}" from GitHub`, () => getDataValue(key))
+    const value = await loadingFunction(`Getting "${key}"`, () => getDataValue(key, { bypassCache: refresh }))
     if (value === null) {
       logger.error(`Data key "${key}" not found`)
       return
@@ -245,7 +245,7 @@ function printConfigHelp(): void {
     'Commands:',
     '  setup                 Interactive setup for repo / token / branch / path',
     '  set <key> <value>   Set a config value (repo, token, branch, path) or a data key',
-    '  get <key>             Get a config or data value',
+    '  get <key> [--refresh] Get a config or data value (refresh reads GitHub)',
     '  list, ls              List data keys',
     '  rm <key>              Remove a config or data key',
     '  rename <old> <new>    Rename a data key (file) without changing its value',

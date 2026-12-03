@@ -6,7 +6,7 @@ export interface GitHubFile {
   sha: string
   size: number
   content: string
-  encoding: BufferEncoding
+  encoding: string
   type: 'file' | 'dir' | 'symlink' | 'submodule'
 }
 
@@ -94,13 +94,13 @@ export class GitHubClient {
 
   async putFile(
     path: string,
-    content: string,
+    content: Buffer,
     message?: string,
     sha?: string
   ): Promise<void> {
     const body = {
       message: message ?? `cp: update ${path}`,
-      content: Buffer.from(content, 'utf8').toString('base64'),
+      content: content.toString('base64'),
       branch: this.branch,
       ...(sha ? { sha } : {})
     }
@@ -130,8 +130,10 @@ export class GitHubClient {
     }
   }
 
-  decodeContent(file: GitHubFile): string {
-    const cleaned = file.content.replace(/\n/g, '')
-    return Buffer.from(cleaned, file.encoding || 'base64').toString('utf8')
+  decodeFile(file: GitHubFile): Buffer {
+    if (file.encoding !== 'base64' || typeof file.content !== 'string') {
+      throw new Error(`GitHub did not return inline content for "${file.name}".`)
+    }
+    return Buffer.from(file.content, 'base64')
   }
 }

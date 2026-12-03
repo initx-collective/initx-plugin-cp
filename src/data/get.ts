@@ -1,26 +1,26 @@
-import { readCache, writeCache } from '../cache'
-import { ensureConfig } from '../config'
-import { createGitHubClient } from './client'
+import { readCache, removeCache, writeCache } from '../cache'
+import { createDataContext } from './client'
 import { dataPath } from './path'
 import { validateKey } from './validate'
 
 export async function getDataValue(key: string, options?: { bypassCache?: boolean }): Promise<string | null> {
   validateKey(key)
-  const client = createGitHubClient()
-  const cfg = ensureConfig()
-  const path = dataPath(key, cfg.path)
+  const { config, client } = createDataContext()
+  const path = dataPath(key, config.path)
 
   if (!options?.bypassCache) {
-    const cached = readCache(key)
-    if (cached)
-      return cached.content
+    const cached = readCache(config, key)
+    if (cached !== null)
+      return cached
   }
 
   const file = await client.getFile(path)
-  if (!file)
+  if (!file) {
+    removeCache(config, key)
     return null
+  }
 
-  const content = client.decodeContent(file)
-  writeCache(key, content, file.sha)
+  const content = client.decodeFile(file).toString('utf8')
+  writeCache(config, key, content)
   return content
 }
